@@ -13,10 +13,11 @@ app.use(express.json());
 
 async function run() {
     try {
-        // MongoDB connect
         await client.connect();
         const campCollection = client.db('medical').collection('camps');
         const joinedCampCollection = client.db('medical').collection('joinedCamps');
+        const organizerCollection = client.db('medical').collection('organizers');
+
 
         // ➕ Add new camp
         app.post('/camps', async(req, res) => {
@@ -56,7 +57,6 @@ async function run() {
         });
 
         // ℹ️ Get camp details by ID (Details page)
-
         app.get('/camps/:id', async(req, res) => {
             try {
                 const id = req.params.id;
@@ -73,20 +73,120 @@ async function run() {
             }
         });
 
-
         // Join camp: insert join data and increment participantCount
         app.post('/join-camp', async(req, res) => {
-            const joinData = req.body;
+            try {
+                const joinData = req.body;
 
-            const insertResult = await joinedCampCollection.insertOne(joinData);
+                if (!joinData.campId || !joinData.participantName || !joinData.participantEmail) {
+                    return res.status(400).send({ message: "Missing required fields in join data" });
+                }
 
-            if (insertResult.insertedId) {
-                await campCollection.updateOne({ _id: new ObjectId(joinData.campId) }, { $inc: { participantCount: 1 } });
-                res.send({ insertedId: insertResult.insertedId });
-            } else {
-                res.status(500).send({ message: 'Failed to join camp' });
+                const insertResult = await joinedCampCollection.insertOne(joinData);
+
+                if (insertResult.insertedId) {
+                    await campCollection.updateOne({ _id: new ObjectId(joinData.campId) }, { $inc: { participantCount: 1 } });
+                    res.send({ insertedId: insertResult.insertedId });
+                } else {
+                    res.status(500).send({ message: 'Failed to join camp' });
+                }
+            } catch (error) {
+                console.error('Error joining camp:', error);
+                res.status(500).send({ message: 'Server error on joining camp' });
             }
         });
+
+
+        ///////////////////////////////////////////////////
+        app.post('/organizers', async(req, res) => {
+            try {
+                const data = req.body;
+                const result = await organizerCollection.insertOne(data);
+                res.send(result);
+            } catch (error) {
+                res.status(500).send({ message: "Failed to create organizer" });
+            }
+        });
+
+
+        ////organizer setup
+        app.get('/organizer-profile', async(req, res) => {
+            try {
+                const email = req.query.email;
+                if (!email) return res.status(400).send({ message: "Email is required" });
+
+                const organizer = await organizerCollection.findOne({ email });
+                if (!organizer) return res.status(404).send({ message: "Organizer not found" });
+
+                res.send(organizer);
+            } catch (error) {
+                console.error('Failed to fetch organizer profile:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+
+        ////organizer id
+        app.put('/organizer-profile/:id', async(req, res) => {
+            try {
+                const id = req.params.id;
+                const updateData = {...req.body };
+
+                delete updateData._id; // ✅ _id মুছে ফেলো update object থেকে
+
+                const result = await organizerCollection.updateOne({ _id: new ObjectId(id) }, { $set: updateData });
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: "Organizer not found" });
+                }
+
+                res.send({ message: "Profile updated successfully", modifiedCount: result.modifiedCount });
+            } catch (error) {
+                console.error('Failed to update organizer profile:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+
+
+
+        ///////////////////////
+        // DELETE camp
+        // DELETE camp
+        app.delete('/delete-camp/:id', async(req, res) => {
+            try {
+                const id = req.params.id;
+                const result = await campCollection.deleteOne({ _id: new ObjectId(id) });
+                if (result.deletedCount === 0) {
+                    return res.status(404).send({ message: "Camp not found" });
+                }
+                res.send({ message: "Camp deleted successfully" });
+            } catch (error) {
+                console.error('Failed to delete camp:', error);
+                res.status(500).send({ message: "Failed to delete camp" });
+            }
+        });
+
+        // PUT update camp
+        app.put('/update-camp/:id', async(req, res) => {
+            try {
+                const id = req.params.id;
+                const updateData = req.body;
+                const result = await campCollection.updateOne({ _id: new ObjectId(id) }, { $set: updateData });
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: 'Camp not found' });
+                }
+                res.send({ message: 'Camp updated successfully', modifiedCount: result.modifiedCount });
+            } catch (error) {
+                console.error('Failed to update camp:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+
+
+        ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
+
+        ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
+
+
 
         // Server root
         app.get('/', (req, res) => {
