@@ -1,8 +1,10 @@
+require('dotenv').config();
+const stripe = require('stripe')(process.env.PAYMENT_KEY);
+
 const express = require('express');
 const cors = require('cors');
 const client = require('./connectDB'); // MongoDB client সংযুক্ত করো
 const { ObjectId } = require('mongodb');
-require('dotenv').config();
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -72,6 +74,33 @@ async function run() {
                 res.status(500).send({ message: 'Internal Server Error' });
             }
         });
+
+        ////
+
+        app.get('/camps/:id', async(req, res) => {
+            try {
+                const id = req.params.id;
+                const camp = await campCollection.findOne({ _id: new ObjectId(id) })
+                if (!camp) {
+                    return res.status(400).send({ message: 'camp not found' })
+                }
+                res.send(camp)
+            } catch (error) {
+                console.log(error)
+            }
+        })
+
+
+        /*   app.delete('/camps/:id', async(req, res) => {
+              try {
+                  const id = req.params.id;
+                  const result = await campCollection.deleteOne({ _id: new ObjectId(id) });
+
+                  res.send(result)
+              } catch (error) {
+                  console.log(error)
+              }
+          }) */
 
         // Join camp: insert join data and increment participantCount
         app.post('/join-camp', async(req, res) => {
@@ -184,7 +213,60 @@ async function run() {
 
         ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
 
-        ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
+
+        app.get('/camps', async(req, res) => {
+                try {
+                    const userEmail = req.query.email;
+                    const query = userEmail ? { created_user: userEmail } : {};
+                    const option = {
+                        sort: { createdAt: -1 }
+                    };
+                    const camps = await campCollection.find(query, option).toArray();
+                    res.send(camps)
+                } catch (error) {
+                    console.log('error fetching camps', error)
+                }
+
+            })
+            ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
+
+        /* app.post('/create-payment-intent', async(req, res) => {
+            const amountSen = req.body.amountInCents
+            try {
+                const { amount } = req.body;
+                const paymentIntent = await stripe.paymentIntents.create({
+                    amount: amountSen,
+                    currency: 'usd',
+                    payment_method_type: ['card']
+                });
+
+                res.json({ clientSecret: paymentIntent.client_secret });
+            } catch (error) {
+                res.status(500).json({ error: error.message });
+            }
+        }); */
+        app.post('/create-payment-intent', async(req, res) => {
+            try {
+                const { amountInCents } = req.body;
+
+                if (!amountInCents || isNaN(amountInCents)) {
+                    return res.status(400).json({ error: "Invalid or missing amountInCents" });
+                }
+
+                const paymentIntent = await stripe.paymentIntents.create({
+                    amount: amountInCents,
+                    currency: 'usd',
+                    payment_method_types: ['card'],
+                });
+
+                res.json({ clientSecret: paymentIntent.client_secret });
+            } catch (error) {
+                console.error('Stripe error:', error);
+                res.status(500).json({ error: error.message });
+            }
+        });
+
+
 
 
 
