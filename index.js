@@ -233,12 +233,13 @@ async function run() {
         app.post('/create-payment-intent', async(req, res) => {
             const amountSen = req.body.amountInCents
             try {
-                const { amount } = req.body;
+
                 const paymentIntent = await stripe.paymentIntents.create({
                     amount: amountSen,
                     currency: 'usd',
-                    payment_method_type: ['card']
+                    payment_method_types: ['card'] // ✅ plural: types
                 });
+
 
                 res.json({ clientSecret: paymentIntent.client_secret });
             } catch (error) {
@@ -249,59 +250,133 @@ async function run() {
 
 
 
-        app.post('/payments', async(req, res) => {
+        app.get('/payments', async(req, res) => {
             try {
-                const { email, amount, transactionId, campId } = req.body;
-                // ১. joinedCamps → paymentStatus: "Paid"
-                const updateRes = await joinedCampCollection.updateOne({ _id: new ObjectId(campId) }, {
-                    $set: {
+                const userEmail = req.query.email;
 
-                        payment_status: 'Paid'
-                    }
-                });
-                if (updateRes.modifiedCount === 0) {
-                    return res.send(400).send({ message: 'camp not found' })
-                }
+                const query = userEmail ? { email: userEmail } : {};
+                const options = { sort: { paid_at: -1 } }; // Latest first
 
-                // ২. payments কালেকশনে ইনসার্ট করো
-                const paymentDoc = {
-                    email,
-                    amount,
-                    transactionId,
-                    campId,
-
-                    createdAt: new Data().toISOString(),
-                    status: 'Paid'
-                };
-                const result = await paymentCollection.insertOne(paymentDoc);
-
-                res.send({ success: true, insertedId: result.insertedId });
-            } catch (error) {
-                console.error('Failed to process payment:', error);
-                res.status(500).send({ message: 'Internal server error' });
-            }
-        });
-
-
-        /////////////////////////////////////////////////////////////
-        app.get('/payments/user', async(req, res) => {
-            const email = req.query.email;
-            if (!email) return res.status(400).send({ message: 'Email is required' });
-
-            try {
-                const payments = await paymentCollection
-                    .find({ email })
-                    .sort({ createdAt: -1 }) // Descending
-                    .toArray();
-
+                const payments = await paymentsCollection.find(query, options).toArray();
                 res.send(payments);
             } catch (error) {
-                res.status(500).send({ message: 'Failed to fetch payment history' });
+                console.error('Error fetching payment history:', error);
+                res.status(500).send({ message: 'Failed to get payments' });
+            }
+        });
+
+        // POST: Record payment and update parcel status
+        app.post('/payments', async(req, res) => {
+            try {
+                const { campId, email, amount, paymentMethod, transactionId } = req.body;
+
+                // 1. Update parcel's payment_status
+                const updateResult = await campCollection.updateOne({ _id: new ObjectId(campId) }, {
+                    $set: {
+                        payment_status: 'paid'
+                    }
+                });
+
+                if (updateResult.modifiedCount === 0) {
+                    return res.status(404).send({ message: 'Parcel not found or already paid' });
+                }
+
+                // 2. Insert payment record
+                const paymentDoc = {
+                    campId,
+                    email,
+                    amount,
+                    paymentMethod,
+                    transactionId,
+                    paid_at_string: new Date().toISOString(),
+                    paid_at: new Date(),
+                };
+
+                const paymentResult = await paymentCollection.insertOne(paymentDoc);
+
+                res.status(201).send({
+                    message: 'Payment recorded and parcel marked as paid',
+                    insertedId: paymentResult.insertedId,
+                });
+
+            } catch (error) {
+                console.error('Payment processing failed:', error);
+                res.status(500).send({ message: 'Failed to record payment' });
             }
         });
 
 
-        ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
+
+        app.post('/create-payment-intent', async(req, res) => {
+            const amountInCents = req.body.amountInCents
+            try {
+                const paymentIntent = await stripe.paymentIntents.create({
+                    amount: amountInCents, // Amount in cents
+                    currency: 'usd',
+                    payment_method_types: ['card'],
+                });
+
+                res.json({ clientSecret: paymentIntent.client_secret });
+            } catch (error) {
+                res.status(500).json({ error: error.message });
+            }
+        });
+
+
+        /*   app.post('/payments', async(req, res) => {
+              try {
+                  const { email, amount, transactionId, campId, payment_status, date, paymentMethod } = req.body;
+
+                  // ✅ joinedCamp এ update
+                  const updateRes = await joinedCampCollection.updateOne({ campId: campId, participantEmail: email }, { $set: { payment_status: 'Paid' } });
+
+                  if (updateRes.modifiedCount === 0) {
+                      return res.status(400).send({ message: 'Joined camp not found for update' });
+                  }
+
+                  // ✅ payments collection এ insert
+                  const paymentDoc = {
+                      email,
+                      amount,
+                      transactionId,
+                      campId,
+                      paymentMethod,
+                      date,
+                      payment_status,
+                      createdAt: new Date()
+                  };
+
+                  const result = await paymentCollection.insertOne(paymentDoc);
+
+                  res.send({ success: true, insertedId: result.insertedId });
+
+              } catch (error) {
+                  console.error('❌ Failed to save payment:', error);
+                  res.status(500).send({ message: 'Internal server error' });
+              }
+          });
+
+
+
+
+          /////////////////////////////////////////////////////////////
+          app.get('/payments/user', async(req, res) => {
+              const email = req.query.email;
+              if (!email) return res.status(400).send({ message: 'Email is required' });
+
+              try {
+                  const payments = await paymentCollection
+                      .find({ email })
+                      .sort({ createdAt: -1 }) // Descending
+                      .toArray();
+
+                  res.send(payments);
+              } catch (error) {
+                  res.status(500).send({ message: 'Failed to fetch payment history' });
+              }
+          }); */
+
+
 
 
 
