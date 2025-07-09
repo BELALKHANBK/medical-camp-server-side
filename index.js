@@ -43,8 +43,23 @@ async function run() {
                 res.status(500).send({ message: 'Failed to fetch camps' });
             }
         });
+        //////////////////////////////
 
-        // 🔥 Top 6 popular camps (Home page)
+        app.get('/camps', async(req, res) => {
+                try {
+                    const userEmail = req.query.email;
+                    const query = userEmail ? { created_user: userEmail } : {};
+                    const option = {
+                        sort: { createdAt: -1 }
+                    };
+                    const camps = await campCollection.find(query, option).toArray();
+                    res.send(camps)
+                } catch (error) {
+                    console.log('error fetching camps', error)
+                }
+
+            })
+            // 🔥 Top 6 popular camps (Home page)
         app.get('/popular-camps', async(req, res) => {
             try {
                 const popularCamps = await campCollection
@@ -212,24 +227,6 @@ async function run() {
 
 
         ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
-
-
-        app.get('/camps', async(req, res) => {
-                try {
-                    const userEmail = req.query.email;
-                    const query = userEmail ? { created_user: userEmail } : {};
-                    const option = {
-                        sort: { createdAt: -1 }
-                    };
-                    const camps = await campCollection.find(query, option).toArray();
-                    res.send(camps)
-                } catch (error) {
-                    console.log('error fetching camps', error)
-                }
-
-            })
-            ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
-
         app.post('/create-payment-intent', async(req, res) => {
             const amountSen = req.body.amountInCents
             try {
@@ -249,21 +246,23 @@ async function run() {
 
 
 
-
         app.get('/payments', async(req, res) => {
             try {
                 const userEmail = req.query.email;
 
                 const query = userEmail ? { email: userEmail } : {};
-                const options = { sort: { paid_at: -1 } }; // Latest first
+                const options = { sort: { paid_at: -1 } };
 
-                const payments = await campCollection.find(query, options).toArray();
+                // এখানে campCollection নয়, paymentCollection হতে হবে
+                const payments = await paymentCollection.find(query, options).toArray();
+
                 res.send(payments);
             } catch (error) {
                 console.error('Error fetching payment history:', error);
                 res.status(500).send({ message: 'Failed to get payments' });
             }
         });
+
 
         // POST: Record payment and update parcel status
         app.post('/payments', async(req, res) => {
@@ -321,6 +320,11 @@ async function run() {
                 res.status(500).json({ error: error.message });
             }
         });
+
+
+
+
+        ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
 
 
 
