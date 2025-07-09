@@ -19,7 +19,7 @@ async function run() {
         const campCollection = client.db('medical').collection('camps');
         const joinedCampCollection = client.db('medical').collection('joinedCamps');
         const organizerCollection = client.db('medical').collection('organizers');
-
+        const paymentCollection = client.db('medical').collection('payments');
 
         // ➕ Add new camp
         app.post('/camps', async(req, res) => {
@@ -230,7 +230,7 @@ async function run() {
             })
             ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
 
-        /* app.post('/create-payment-intent', async(req, res) => {
+        app.post('/create-payment-intent', async(req, res) => {
             const amountSen = req.body.amountInCents
             try {
                 const { amount } = req.body;
@@ -244,29 +244,64 @@ async function run() {
             } catch (error) {
                 res.status(500).json({ error: error.message });
             }
-        }); */
-        app.post('/create-payment-intent', async(req, res) => {
-            try {
-                const { amountInCents } = req.body;
+        });
 
-                if (!amountInCents || isNaN(amountInCents)) {
-                    return res.status(400).json({ error: "Invalid or missing amountInCents" });
+
+
+
+        app.post('/payments', async(req, res) => {
+            try {
+                const { email, amount, transactionId, campId } = req.body;
+                // ১. joinedCamps → paymentStatus: "Paid"
+                const updateRes = await joinedCampCollection.updateOne({ _id: new ObjectId(campId) }, {
+                    $set: {
+
+                        payment_status: 'Paid'
+                    }
+                });
+                if (updateRes.modifiedCount === 0) {
+                    return res.send(400).send({ message: 'camp not found' })
                 }
 
-                const paymentIntent = await stripe.paymentIntents.create({
-                    amount: amountInCents,
-                    currency: 'usd',
-                    payment_method_types: ['card'],
-                });
+                // ২. payments কালেকশনে ইনসার্ট করো
+                const paymentDoc = {
+                    email,
+                    amount,
+                    transactionId,
+                    campId,
 
-                res.json({ clientSecret: paymentIntent.client_secret });
+                    createdAt: new Data().toISOString(),
+                    status: 'Paid'
+                };
+                const result = await paymentCollection.insertOne(paymentDoc);
+
+                res.send({ success: true, insertedId: result.insertedId });
             } catch (error) {
-                console.error('Stripe error:', error);
-                res.status(500).json({ error: error.message });
+                console.error('Failed to process payment:', error);
+                res.status(500).send({ message: 'Internal server error' });
             }
         });
 
 
+        /////////////////////////////////////////////////////////////
+        app.get('/payments/user', async(req, res) => {
+            const email = req.query.email;
+            if (!email) return res.status(400).send({ message: 'Email is required' });
+
+            try {
+                const payments = await paymentCollection
+                    .find({ email })
+                    .sort({ createdAt: -1 }) // Descending
+                    .toArray();
+
+                res.send(payments);
+            } catch (error) {
+                res.status(500).send({ message: 'Failed to fetch payment history' });
+            }
+        });
+
+
+        ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
 
 
 
