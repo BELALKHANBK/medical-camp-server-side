@@ -257,7 +257,7 @@ async function run() {
                 const query = userEmail ? { email: userEmail } : {};
                 const options = { sort: { paid_at: -1 } }; // Latest first
 
-                const payments = await paymentsCollection.find(query, options).toArray();
+                const payments = await campCollection.find(query, options).toArray();
                 res.send(payments);
             } catch (error) {
                 console.error('Error fetching payment history:', error);
@@ -321,60 +321,6 @@ async function run() {
                 res.status(500).json({ error: error.message });
             }
         });
-
-
-        /*   app.post('/payments', async(req, res) => {
-              try {
-                  const { email, amount, transactionId, campId, payment_status, date, paymentMethod } = req.body;
-
-                  // ✅ joinedCamp এ update
-                  const updateRes = await joinedCampCollection.updateOne({ campId: campId, participantEmail: email }, { $set: { payment_status: 'Paid' } });
-
-                  if (updateRes.modifiedCount === 0) {
-                      return res.status(400).send({ message: 'Joined camp not found for update' });
-                  }
-
-                  // ✅ payments collection এ insert
-                  const paymentDoc = {
-                      email,
-                      amount,
-                      transactionId,
-                      campId,
-                      paymentMethod,
-                      date,
-                      payment_status,
-                      createdAt: new Date()
-                  };
-
-                  const result = await paymentCollection.insertOne(paymentDoc);
-
-                  res.send({ success: true, insertedId: result.insertedId });
-
-              } catch (error) {
-                  console.error('❌ Failed to save payment:', error);
-                  res.status(500).send({ message: 'Internal server error' });
-              }
-          });
-
-
-
-
-          /////////////////////////////////////////////////////////////
-          app.get('/payments/user', async(req, res) => {
-              const email = req.query.email;
-              if (!email) return res.status(400).send({ message: 'Email is required' });
-
-              try {
-                  const payments = await paymentCollection
-                      .find({ email })
-                      .sort({ createdAt: -1 }) // Descending
-                      .toArray();
-
-                  res.send(payments);
-              } catch (error) {
-                  res.status(500).send({ message: 'Failed to fetch payment history' });
-              }
-          }); */
 
 
 
