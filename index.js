@@ -1,6 +1,6 @@
 require('dotenv').config();
 const stripe = require('stripe')(process.env.PAYMENT_KEY);
-
+const admin = require("firebase-admin");
 const express = require('express');
 const cors = require('cors');
 const client = require('./connectDB'); // MongoDB client সংযুক্ত করো
@@ -13,13 +13,110 @@ const port = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
+
+
+
+
+
+const serviceAccount = require("./firebase-admin-key.json");
+
+admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount),
+    databaseURL: "https://medical-camp-10888-default-rtdb.firebaseio.com"
+});
+
+
+
+
+
+
 async function run() {
     try {
         await client.connect();
+        //user role
+        const db = client.db('medical');
+        const usercollection = db.collection('users');
+        //user role
         const campCollection = client.db('medical').collection('camps');
         const joinedCampCollection = client.db('medical').collection('joinedCamps');
         const organizerCollection = client.db('medical').collection('organizers');
         const paymentCollection = client.db('medical').collection('payments');
+
+
+
+        //custom middlewars token
+        const verifyToken = async(req, res, next) => {
+            const authHeader = req.headers.authorization;
+            if (!authHeader) {
+                return res.status(401).send({ message: 'Unauthorized access: no authorization header' });
+            }
+
+            const token = authHeader.split(' ')[1];
+            if (!token) {
+                return res.status(401).send({ message: 'Unauthorized access: no token found' });
+            }
+
+            try {
+                const decoded = await admin.auth().verifyIdToken(token);
+                req.decoded = decoded;
+                next();
+            } catch (error) {
+                return res.status(403).send({ message: 'Forbidden access: invalid token' });
+            }
+        }
+
+
+
+        /*      const verifyToken = async(req, res, next) => {
+                 const authHeader = req.headers.authorization;
+                 if (!authHeader) {
+                     return res.status(400).send({ message: 'unauthorization access' })
+                 }
+                 const token = authHeader.split(' ')[1]
+                 if (token) {
+                     return res.status(400).send({ message: 'unauthorization access' })
+                 }
+                 //verify token
+                 try {
+                     const decoded = await admin.auth().verifyIdToken(token)
+                     req.decoded = decoded;
+                     next()
+                 } catch (error) {
+                     return res.status(400).send({ message: 'forbidden access' })
+                 }
+
+             } */
+
+
+
+        ////////////////////user
+        app.post('/users', async(req, res) => {
+                const email = req.body.email;
+                const UserExpxiste = await usercollection.findOne({ email })
+                    //user alrady
+                if (UserExpxiste) {
+                    return res.status(200).send({ message: 'User already exists', inserted: false })
+                }
+                const user = req.body;
+                const result = await usercollection.insertOne(user)
+                res.send(result)
+            })
+            ////////////////user
+
+
+
+
+
+        // 📋 Get all camps (Available Camps page)
+        /*    app.get('/camps', async(req, res) => {
+            try {
+                const camps = await campCollection.find().toArray();
+                res.send(camps);
+            } catch (error) {
+                res.status(500).send({ message: 'Failed to fetch camps' });
+            }
+        });
+ */
 
         // ➕ Add new camp
         app.post('/camps', async(req, res) => {
@@ -34,20 +131,13 @@ async function run() {
             }
         });
 
-        // 📋 Get all camps (Available Camps page)
-        app.get('/camps', async(req, res) => {
-            try {
-                const camps = await campCollection.find().toArray();
-                res.send(camps);
-            } catch (error) {
-                res.status(500).send({ message: 'Failed to fetch camps' });
-            }
-        });
+
         //////////////////////////////
 
         app.get('/camps', async(req, res) => {
                 try {
                     const userEmail = req.query.email;
+
                     const query = userEmail ? { created_user: userEmail } : {};
                     const option = {
                         sort: { createdAt: -1 }
@@ -73,24 +163,8 @@ async function run() {
             }
         });
 
-        // ℹ️ Get camp details by ID (Details page)
-        app.get('/camps/:id', async(req, res) => {
-            try {
-                const id = req.params.id;
-                const camp = await campCollection.findOne({ _id: new ObjectId(id) });
+        // ℹGet camp details by ID (Details page)
 
-                if (!camp) {
-                    return res.status(404).send({ message: 'Camp not found' });
-                }
-
-                res.send(camp);
-            } catch (error) {
-                console.error("Error fetching camp by id:", error.message);
-                res.status(500).send({ message: 'Internal Server Error' });
-            }
-        });
-
-        ////
 
         app.get('/camps/:id', async(req, res) => {
             try {
@@ -106,19 +180,10 @@ async function run() {
         })
 
 
-        /*   app.delete('/camps/:id', async(req, res) => {
-              try {
-                  const id = req.params.id;
-                  const result = await campCollection.deleteOne({ _id: new ObjectId(id) });
 
-                  res.send(result)
-              } catch (error) {
-                  console.log(error)
-              }
-          }) */
 
         // Join camp: insert join data and increment participantCount
-        app.post('/join-camp', async(req, res) => {
+        app.post('/join-camp', verifyToken, async(req, res) => {
             try {
                 const joinData = req.body;
 
@@ -227,29 +292,17 @@ async function run() {
 
 
         ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
-        app.post('/create-payment-intent', async(req, res) => {
-            const amountSen = req.body.amountInCents
-            try {
-
-                const paymentIntent = await stripe.paymentIntents.create({
-                    amount: amountSen,
-                    currency: 'usd',
-                    payment_method_types: ['card'] // ✅ plural: types
-                });
-
-
-                res.json({ clientSecret: paymentIntent.client_secret });
-            } catch (error) {
-                res.status(500).json({ error: error.message });
-            }
-        });
 
 
 
-        app.get('/payments', async(req, res) => {
+        app.get('/payments', verifyToken, async(req, res) => {
+            //console.log('token is payment', req.headers)
             try {
                 const userEmail = req.query.email;
-
+                console.log('decocded', req.email)
+                if (req.decoded.email !== userEmail) {
+                    return res.status(400).send({ message: 'forbidden access' })
+                }
                 const query = userEmail ? { email: userEmail } : {};
                 const options = { sort: { paid_at: -1 } };
 
