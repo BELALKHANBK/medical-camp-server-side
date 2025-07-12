@@ -360,6 +360,40 @@ async function run() {
         ///////////////////
 
         // Join camp (only participant)
+
+        app.get('/joine', verifyToken, async(req, res) => {
+            try {
+                const email = req.query.email;
+
+                if (!email) {
+                    return res.status(400).send({ message: 'Email is required' });
+                }
+
+                if (req.decoded.email !== email) {
+                    return res.status(403).send({ message: 'Unauthorized access' });
+                }
+
+                const result = await joinedCampCollection.find({ participantEmail: email }).toArray();
+                res.send(result);
+            } catch (error) {
+                console.error('Error fetching joined camps:', error);
+                res.status(500).send({ message: 'Server error' });
+            }
+        });
+
+        // ✅ Get registered camps of one participant
+        app.get('/joine/:email', async(req, res) => {
+            try {
+                const email = req.params.email;
+                const result = await joinedCampCollection.find({ participantEmail: email }).toArray();
+                res.send(result);
+            } catch (error) {
+                console.error('Failed to get registered camps:', error);
+                res.status(500).send({ message: 'Server error while fetching registered camps' });
+            }
+        });
+
+
         app.post('/joine', verifyToken, async(req, res) => {
             try {
                 const joinData = req.body;
@@ -390,6 +424,10 @@ async function run() {
             }
         });
 
+
+
+
+        /////////////////
 
         app.delete('/joine/cancel/:id', verifyToken, async(req, res) => {
             const id = req.params.id;
