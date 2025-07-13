@@ -47,50 +47,8 @@ async function run() {
 
 
         // Middleware: Role Based Authorization
-        const verifyRole = (roles) => async(req, res, next) => {
-            try {
-                const email = req.decoded.email;
-                const user = await usercollection.findOne({ email });
-                if (!user) return res.status(404).send({ message: 'User not found' });
 
-                if (!roles.includes(user.role)) {
-                    return res.status(403).send({ message: 'Forbidden: Insufficient role' });
-                }
-                req.user = user; // attach user data to request
-                next();
-            } catch (error) {
-                res.status(500).send({ message: 'Server error during role verification' });
-            }
-        };
-
-        // ---------------------------
-        // USERS ROUTES
-        // ---------------------------
-
-        // Register User (default role = participant)
-        app.post('/users', async(req, res) => {
-            const email = req.body.email;
-
-            try {
-                const existingUser = await usercollection.findOne({ email });
-                if (existingUser) {
-                    return res.status(200).send({ message: 'User already exists', inserted: false });
-                }
-
-                const user = {
-                    ...req.body,
-                    role: 'participant' // default role
-                };
-
-                const result = await usercollection.insertOne(user);
-                res.send(result);
-            } catch (error) {
-                res.status(500).send({ message: 'Server error while creating user' });
-            }
-        });
-
-
-
+        ///////////////
         //custom middlewars token
         const verifyToken = async(req, res, next) => {
             const authHeader = req.headers.authorization;
@@ -118,29 +76,159 @@ async function run() {
 
 
 
-        ////////////////////user
-        app.post('/users', async(req, res) => {
-                const email = req.body.email;
-                const UserExpxiste = await usercollection.findOne({ email })
-                    //user alrady
-                if (UserExpxiste) {
-                    return res.status(200).send({ message: 'User already exists', inserted: false })
+
+
+
+        const verifyRole = (roles) => async(req, res, next) => {
+            try {
+                const email = req.decoded.email;
+                const user = await usercollection.findOne({ email });
+                if (!user) return res.status(404).send({ message: 'User not found' });
+
+                if (!roles.includes(user.role)) {
+                    return res.status(403).send({ message: 'Forbidden: Insufficient role' });
                 }
-                const user = req.body;
-                const result = await usercollection.insertOne(user)
-                res.send(result)
-            })
-            ////////////////user
+                req.user = user; // attach user data to request
+                next();
+            } catch (error) {
+                res.status(500).send({ message: 'Server error during role verification' });
+            }
+        };
+
+        // ---------------------------
+        // USERS ROUTES
+
+
+
+        // ---------------------------
+
+        // Register User (default role = participant)
+        // ✅ Register User with role assignment
+        app.post('/users', async(req, res) => {
+            const email = req.body.email;
+
+            try {
+                const existingUser = await usercollection.findOne({ email });
+                if (existingUser) {
+                    return res.status(200).send({ message: 'User already exists', inserted: false });
+                }
+
+                const organizerEmail = 'belalkhanloverboy1234@gmail.com'; // তোমার organizer ইমেইল
+
+                const user = {
+                    ...req.body,
+                    role: email.toLowerCase() === organizerEmail.toLowerCase() ? 'organizer' : 'participant',
+                    created_at: new Date(),
+                    last_login: new Date()
+
+                };
+
+                console.log("Creating user for email:", email);
+                console.log("Detected role:", email.toLowerCase() === organizerEmail.toLowerCase() ? 'organizer' : 'participant');
+
+
+                const result = await usercollection.insertOne(user);
+                res.send(result);
+            } catch (error) {
+                console.error('Error creating user:', error);
+                res.status(500).send({ message: 'Server error while creating user' });
+            }
+        });
 
 
 
 
 
-        *
+        ////////////////
+        // ✅ Get user by email (for login/register check)
+        app.get('/users', async(req, res) => {
+            try {
+                const email = req.query.email;
+                if (!email) {
+                    return res.status(400).send({ message: 'Email query is required' });
+                }
+
+                const user = await usercollection.findOne({ email });
+                if (!user) {
+                    return res.status(404).send({ message: 'User not found' });
+                }
+
+                res.send(user);
+            } catch (error) {
+                console.error('Error fetching user:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+
+
+
+
+
+
+
+
+
+
+
+        // PUT route to update user role by email
+        app.put('/users/role', verifyToken, verifyRole(['admin']), async(req, res) => {
+            try {
+                const { email, role } = req.body;
+
+                if (!email || !role) {
+                    return res.status(400).send({ message: 'Email and role are required' });
+                }
+
+                // Update role for the given email
+                const result = await usercollection.updateOne({ email: email }, { $set: { role: role } });
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: 'User not found' });
+                }
+
+                res.send({ message: `User role updated to ${role}`, modifiedCount: result.modifiedCount });
+            } catch (error) {
+                console.error('Error updating user role:', error);
+                res.status(500).send({ message: 'Server error updating user role' });
+            }
+        });
+
+
+
+
+
+
+
+        app.get('/test-organizer', verifyToken, verifyRole(['organizer']), (req, res) => {
+            res.send({ message: 'Welcome Organizer!', user: req.user });
+        });
+
+
+
+        /* 
+                ////////////////////user
+                app.post('/users', async(req, res) => {
+                        const email = req.body.email;
+                        const UserExpxiste = await usercollection.findOne({ email })
+                            //user alrady
+                        if (UserExpxiste) {
+                            return res.status(200).send({ message: 'User already exists', inserted: false })
+                        }
+                        const user = req.body;
+                        const result = await usercollection.insertOne(user)
+                        res.send(result)
+                    })
+                    ////////////////user
+         */
+
+
+
+
+
 
 
         // ➕ Add new camp
-        app.post('/camps', async(req, res) => {
+        app.post('/camps', verifyToken, verifyRole(['organizer']), async(req, res) => {
             try {
                 const campData = req.body;
                 campData.participantCount = 0; // Default participant count
@@ -240,6 +328,35 @@ async function run() {
             }
         });
 
+        ////////////////////////////////////
+
+        app.get('/joine/organizer', verifyToken, verifyRole(['organizer']), async(req, res) => {
+            try {
+                const organizerEmail = req.query.email;
+
+                if (!organizerEmail) {
+                    return res.status(400).send({ message: 'Organizer email is required' });
+                }
+
+                if (req.decoded.email !== organizerEmail) {
+                    return res.status(403).send({ message: 'Unauthorized access' });
+                }
+
+                // organizer এর ক্যাম্পগুলো বের করো
+                const camps = await campCollection.find({ organizerEmail }).toArray();
+                const campIds = camps.map(c => c._id.toString());
+
+                // ঐ ক্যাম্পগুলোর রেজিস্ট্রেশনগুলো নিয়ে আসো
+                const registrations = await joinedCampCollection.find({ campId: { $in: campIds } }).toArray();
+
+                res.send(registrations);
+            } catch (error) {
+                console.error('Error fetching organizer registrations:', error);
+                res.status(500).send({ message: 'Server error' });
+            }
+        });
+
+
 
         ///////////////////////////////////////////////////
         app.post('/organizers', async(req, res) => {
@@ -295,7 +412,7 @@ async function run() {
         ///////////////////////
         // DELETE camp
         // DELETE camp
-        app.delete('/delete-camp/:id', async(req, res) => {
+        app.delete('/delete-camp/:id', verifyToken, verifyRole(['organizer']), async(req, res) => {
             try {
                 const id = req.params.id;
                 const result = await campCollection.deleteOne({ _id: new ObjectId(id) });
@@ -310,7 +427,7 @@ async function run() {
         });
 
         // PUT update camp
-        app.put('/update-camp/:id', async(req, res) => {
+        app.put('/update-camp/:id', verifyToken, verifyRole(['organizer']), async(req, res) => {
             try {
                 const id = req.params.id;
                 const updateData = req.body;
@@ -334,7 +451,7 @@ async function run() {
         // ---------------------------
 
         // Register User (default role = participant)
-        app.post('/users', async(req, res) => {
+        /*   app.post('/users', async(req, res) => {
             const email = req.body.email;
 
             try {
@@ -355,7 +472,7 @@ async function run() {
             }
         });
 
-
+ */
 
         ///////////////////
 
