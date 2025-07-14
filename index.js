@@ -169,7 +169,6 @@ async function run() {
 
 
 
-
         // PUT route to update user role by email
         app.put('/users/role', verifyToken, verifyRole(['admin']), async(req, res) => {
             try {
@@ -192,36 +191,6 @@ async function run() {
                 res.status(500).send({ message: 'Server error updating user role' });
             }
         });
-
-
-
-
-
-
-
-        app.get('/test-organizer', verifyToken, verifyRole(['organizer']), (req, res) => {
-            res.send({ message: 'Welcome Organizer!', user: req.user });
-        });
-
-
-
-        /* 
-                ////////////////////user
-                app.post('/users', async(req, res) => {
-                        const email = req.body.email;
-                        const UserExpxiste = await usercollection.findOne({ email })
-                            //user alrady
-                        if (UserExpxiste) {
-                            return res.status(200).send({ message: 'User already exists', inserted: false })
-                        }
-                        const user = req.body;
-                        const result = await usercollection.insertOne(user)
-                        res.send(result)
-                    })
-                    ////////////////user
-         */
-
-
 
 
 
@@ -288,6 +257,25 @@ async function run() {
             }
         })
 
+
+        ////
+        app.get('/users', verifyToken, async(req, res) => {
+            const email = req.query.email;
+            if (!email) {
+                return res.status(400).send({ message: 'Email query parameter is required' });
+            }
+
+            try {
+                const user = await usercollection.findOne({ email });
+                if (!user) {
+                    return res.status(404).send({ message: 'User not found' });
+                }
+                res.send(user); // অথবা প্রয়োজনীয় ফিল্ড
+            } catch (error) {
+                console.error(error);
+                res.status(500).send({ message: 'Server error' });
+            }
+        });
 
 
 
@@ -357,124 +345,6 @@ async function run() {
         });
 
 
-
-        ///////////////////////////////////////////////////
-        app.post('/organizers', async(req, res) => {
-            try {
-                const data = req.body;
-                const result = await organizerCollection.insertOne(data);
-                res.send(result);
-            } catch (error) {
-                res.status(500).send({ message: "Failed to create organizer" });
-            }
-        });
-
-
-        ////organizer setup
-        app.get('/organizer-profile', async(req, res) => {
-            try {
-                const email = req.query.email;
-                if (!email) return res.status(400).send({ message: "Email is required" });
-
-                const organizer = await organizerCollection.findOne({ email });
-                if (!organizer) return res.status(404).send({ message: "Organizer not found" });
-
-                res.send(organizer);
-            } catch (error) {
-                console.error('Failed to fetch organizer profile:', error);
-                res.status(500).send({ message: 'Internal server error' });
-            }
-        });
-
-        ////organizer id
-        app.put('/organizer-profile/:id', async(req, res) => {
-            try {
-                const id = req.params.id;
-                const updateData = {...req.body };
-
-                delete updateData._id; // ✅ _id মুছে ফেলো update object থেকে
-
-                const result = await organizerCollection.updateOne({ _id: new ObjectId(id) }, { $set: updateData });
-
-                if (result.matchedCount === 0) {
-                    return res.status(404).send({ message: "Organizer not found" });
-                }
-
-                res.send({ message: "Profile updated successfully", modifiedCount: result.modifiedCount });
-            } catch (error) {
-                console.error('Failed to update organizer profile:', error);
-                res.status(500).send({ message: 'Internal server error' });
-            }
-        });
-
-
-
-        ///////////////////////
-        // DELETE camp
-        // DELETE camp
-        app.delete('/delete-camp/:id', verifyToken, verifyRole(['organizer']), async(req, res) => {
-            try {
-                const id = req.params.id;
-                const result = await campCollection.deleteOne({ _id: new ObjectId(id) });
-                if (result.deletedCount === 0) {
-                    return res.status(404).send({ message: "Camp not found" });
-                }
-                res.send({ message: "Camp deleted successfully" });
-            } catch (error) {
-                console.error('Failed to delete camp:', error);
-                res.status(500).send({ message: "Failed to delete camp" });
-            }
-        });
-
-        // PUT update camp
-        app.put('/update-camp/:id', verifyToken, verifyRole(['organizer']), async(req, res) => {
-            try {
-                const id = req.params.id;
-                const updateData = req.body;
-                const result = await campCollection.updateOne({ _id: new ObjectId(id) }, { $set: updateData });
-                if (result.matchedCount === 0) {
-                    return res.status(404).send({ message: 'Camp not found' });
-                }
-                res.send({ message: 'Camp updated successfully', modifiedCount: result.modifiedCount });
-            } catch (error) {
-                console.error('Failed to update camp:', error);
-                res.status(500).send({ message: 'Internal server error' });
-            }
-        });
-
-
-
-
-
-        // ---------------------------
-        // USERS ROUTES
-        // ---------------------------
-
-        // Register User (default role = participant)
-        /*   app.post('/users', async(req, res) => {
-            const email = req.body.email;
-
-            try {
-                const existingUser = await usercollection.findOne({ email });
-                if (existingUser) {
-                    return res.status(200).send({ message: 'User already exists', inserted: false });
-                }
-
-                const user = {
-                    ...req.body,
-                    role: 'participant' // default role
-                };
-
-                const result = await usercollection.insertOne(user);
-                res.send(result);
-            } catch (error) {
-                res.status(500).send({ message: 'Server error while creating user' });
-            }
-        });
-
- */
-
-        ///////////////////
 
         // Join camp (only participant)
 
@@ -562,6 +432,94 @@ async function run() {
                 res.status(500).send({ message: 'Failed to cancel registration' });
             }
         });
+
+
+        //////////////////💞💞💞💞💞💞💞💞💞💞/////////////////////////////////
+        app.post('/organizers', async(req, res) => {
+            try {
+                const data = req.body;
+                const result = await organizerCollection.insertOne(data);
+                res.send(result);
+            } catch (error) {
+                res.status(500).send({ message: "Failed to create organizer" });
+            }
+        });
+
+        ////organizer setup
+        app.get('/organizer-profile', async(req, res) => {
+            try {
+                const email = req.query.email;
+                if (!email) return res.status(400).send({ message: "Email is required" });
+
+                const organizer = await organizerCollection.findOne({ email });
+                if (!organizer) return res.status(404).send({ message: "Organizer not found" });
+
+                res.send(organizer);
+            } catch (error) {
+                console.error('Failed to fetch organizer profile:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+
+        ////organizer id
+        app.put('/organizer-profile/:id', async(req, res) => {
+            try {
+                const id = req.params.id;
+                const updateData = {...req.body };
+
+                delete updateData._id; // ✅ _id মুছে ফেলো update object থেকে
+
+                const result = await organizerCollection.updateOne({ _id: new ObjectId(id) }, { $set: updateData });
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: "Organizer not found" });
+                }
+
+                res.send({ message: "Profile updated successfully", modifiedCount: result.modifiedCount });
+            } catch (error) {
+                console.error('Failed to update organizer profile:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+
+
+
+
+
+        ///////////////////////
+        // DELETE camp
+        // DELETE camp
+        app.delete('/delete-camp/:id', verifyToken, verifyRole(['organizer']), async(req, res) => {
+            try {
+                const id = req.params.id;
+                const result = await campCollection.deleteOne({ _id: new ObjectId(id) });
+                if (result.deletedCount === 0) {
+                    return res.status(404).send({ message: "Camp not found" });
+                }
+                res.send({ message: "Camp deleted successfully" });
+            } catch (error) {
+                console.error('Failed to delete camp:', error);
+                res.status(500).send({ message: "Failed to delete camp" });
+            }
+        });
+
+        // PUT update camp
+        app.put('/update-camp/:id', verifyToken, verifyRole(['organizer']), async(req, res) => {
+            try {
+                const id = req.params.id;
+                const updateData = req.body;
+                const result = await campCollection.updateOne({ _id: new ObjectId(id) }, { $set: updateData });
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: 'Camp not found' });
+                }
+                res.send({ message: 'Camp updated successfully', modifiedCount: result.modifiedCount });
+            } catch (error) {
+                console.error('Failed to update camp:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+
+
 
         ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
 
