@@ -104,91 +104,71 @@ async function run() {
 
         // Register User (default role = participant)
         // ✅ Register User with role assignment
+        // Register User (default role participant)
         app.post('/users', async(req, res) => {
             const email = req.body.email;
-
             try {
                 const existingUser = await usercollection.findOne({ email });
                 if (existingUser) {
                     return res.status(200).send({ message: 'User already exists', inserted: false });
                 }
-
-                const organizerEmail = 'belalkhanloverboy1234@gmail.com'; // তোমার organizer ইমেইল
-
+                const organizerEmail = 'belalkhanloverboy1234@gmail.com';
                 const user = {
                     ...req.body,
                     role: email.toLowerCase() === organizerEmail.toLowerCase() ? 'organizer' : 'participant',
                     created_at: new Date(),
                     last_login: new Date()
-
                 };
-
-                console.log("Creating user for email:", email);
-                console.log("Detected role:", email.toLowerCase() === organizerEmail.toLowerCase() ? 'organizer' : 'participant');
-
-
                 const result = await usercollection.insertOne(user);
                 res.send(result);
             } catch (error) {
-                console.error('Error creating user:', error);
                 res.status(500).send({ message: 'Server error while creating user' });
             }
         });
 
-
-
-
-
-        ////////////////
-        // ✅ Get user by email (for login/register check)
+        // GET user by email
         app.get('/users', async(req, res) => {
             try {
                 const email = req.query.email;
-                if (!email) {
-                    return res.status(400).send({ message: 'Email query is required' });
+                if (!email) return res.status(400).send({ message: 'Email query is required' });
+                const user = await usercollection.findOne({ email });
+                if (!user) return res.status(404).send({ message: 'User not found' });
+                res.send(user);
+            } catch (error) {
+                res.status(500).send({ message: 'Server error' });
+            }
+        });
+
+        // ✅ UPDATED PUT user profile by id with verifyToken and ownership check
+        app.put('/users/:id', verifyToken, async(req, res) => {
+            try {
+                const id = req.params.id;
+
+                if (!ObjectId.isValid(id)) {
+                    return res.status(400).send({ message: 'Invalid user ID' });
                 }
 
-                const user = await usercollection.findOne({ email });
+                // find user by id
+                const user = await usercollection.findOne({ _id: new ObjectId(id) });
                 if (!user) {
                     return res.status(404).send({ message: 'User not found' });
                 }
 
-                res.send(user);
-            } catch (error) {
-                console.error('Error fetching user:', error);
-                res.status(500).send({ message: 'Internal server error' });
-            }
-        });
-
-
-
-
-
-
-
-
-
-
-        // PUT route to update user role by email
-        app.put('/users/role', verifyToken, verifyRole(['admin']), async(req, res) => {
-            try {
-                const { email, role } = req.body;
-
-                if (!email || !role) {
-                    return res.status(400).send({ message: 'Email and role are required' });
+                // check if the user owns this profile (by email)
+                if (user.email !== req.decoded.email) {
+                    return res.status(403).send({ message: 'Forbidden: You can only update your own profile' });
                 }
 
-                // Update role for the given email
-                const result = await usercollection.updateOne({ email: email }, { $set: { role: role } });
+                // prepare update object
+                const updateData = {...req.body };
+                delete updateData._id;
 
-                if (result.matchedCount === 0) {
-                    return res.status(404).send({ message: 'User not found' });
-                }
+                const result = await usercollection.updateOne({ _id: new ObjectId(id) }, { $set: updateData });
 
-                res.send({ message: `User role updated to ${role}`, modifiedCount: result.modifiedCount });
+                res.send({ modifiedCount: result.modifiedCount });
             } catch (error) {
-                console.error('Error updating user role:', error);
-                res.status(500).send({ message: 'Server error updating user role' });
+                console.error("Update error:", error);
+                res.status(500).send({ message: 'Server error' });
             }
         });
 
@@ -200,6 +180,7 @@ async function run() {
         app.post('/camps', verifyToken, verifyRole(['organizer']), async(req, res) => {
             try {
                 const campData = req.body;
+                campData.organizerEmail = req.decoded.email; // এই লাইনটা নিশ্চিত রাখো
                 campData.participantCount = 0; // Default participant count
                 const result = await campCollection.insertOne(campData);
                 res.send(result);
@@ -308,7 +289,11 @@ async function run() {
         app.get('/joine/:email', async(req, res) => {
             try {
                 const email = req.params.email;
+                console.log('Fetching joined camps for participantEmail:', email); // লোগ
+
                 const result = await joinedCampCollection.find({ participantEmail: email }).toArray();
+
+                console.log('Joined camps found:', result.length); // লোগ
                 res.send(result);
             } catch (error) {
                 console.error('Failed to get registered camps:', error);
@@ -318,31 +303,34 @@ async function run() {
 
         ////////////////////////////////////
 
-        app.get('/joine/organizer', verifyToken, verifyRole(['organizer']), async(req, res) => {
-            try {
-                const organizerEmail = req.query.email;
+        app.get('/joine/user', verifyToken, async(req, res) => {
+            const email = req.query.email;
+            console.log('Received email query:', email); // এইটা যোগ করো
+            if (!email) return res.status(400).send('Email required');
 
-                if (!organizerEmail) {
-                    return res.status(400).send({ message: 'Organizer email is required' });
-                }
+            // ✅ ইউজার রোল চেক
+            const user = await usercollection.findOne({ email });
+            if (!user) return res.status(404).send('User not found');
 
-                if (req.decoded.email !== organizerEmail) {
-                    return res.status(403).send({ message: 'Unauthorized access' });
-                }
+            let joinedData;
 
-                // organizer এর ক্যাম্পগুলো বের করো
-                const camps = await campCollection.find({ organizerEmail }).toArray();
+            if (user.role === 'organizer') {
+                // ✅ এই organizer এর সব ক্যাম্প খুঁজে বের করো
+                const camps = await campCollection.find({ organizerEmail: email }).toArray();
+
+                // ✅ ObjectId → string এ convert করো (যেহেতু joine-এ campId string)
                 const campIds = camps.map(c => c._id.toString());
 
-                // ঐ ক্যাম্পগুলোর রেজিস্ট্রেশনগুলো নিয়ে আসো
-                const registrations = await joinedCampCollection.find({ campId: { $in: campIds } }).toArray();
-
-                res.send(registrations);
-            } catch (error) {
-                console.error('Error fetching organizer registrations:', error);
-                res.status(500).send({ message: 'Server error' });
+                // ✅ campId গুলো match করো string হিসেবে
+                joinedData = await joinedCampCollection.find({ campId: { $in: campIds } }).toArray();
+            } else {
+                // ✅ participant হলে শুধু নিজের join info দেখাবে
+                joinedData = await joinedCampCollection.find({ participantEmail: email }).toArray();
             }
+
+            res.send(joinedData);
         });
+
 
 
 
@@ -368,17 +356,7 @@ async function run() {
             }
         });
 
-        // ✅ Get registered camps of one participant
-        app.get('/joine/:email', async(req, res) => {
-            try {
-                const email = req.params.email;
-                const result = await joinedCampCollection.find({ participantEmail: email }).toArray();
-                res.send(result);
-            } catch (error) {
-                console.error('Failed to get registered camps:', error);
-                res.status(500).send({ message: 'Server error while fetching registered camps' });
-            }
-        });
+
 
 
         app.post('/joine', verifyToken, async(req, res) => {
