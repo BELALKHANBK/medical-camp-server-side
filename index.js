@@ -286,7 +286,7 @@ async function run() {
 
 
         // Get registered camps of one participant
-        /*   app.get('/joine/:email', async(req, res) => {
+        app.get('/joine/:email', async(req, res) => {
             try {
                 const email = req.params.email;
                 console.log('Fetching joined camps for participantEmail:', email);
@@ -296,43 +296,107 @@ async function run() {
                 res.status(500).send({ message: 'Server error while fetching registered camps' });
             }
         });
- */
+
         ////////////////////////////////////
 
-        /*  app.get('/joine/user', async(req, res) => {
-            const campId = req.query.campId;
-            console.log('Received campid query:', campId); // এইটা যোগ করো
-            if (!campId) return res.status(400).send('Email required');
-            const result = await joinedCampCollection.find({ campId }).toArray()
+
+        // Get participants by campId
+        /*   app.get('/joine/user', async(req, res) => {
+              const campId = req.query.campId;
+              const participants = await joinedCampCollection.find({ campId }).toArray();
+              res.send(participants);
+          }); */
+
+
+        ///////
+
+        app.get("/registrations", async(req, res) => {
+            try {
+                const data = await joinedCampCollection.find().toArray(); // ডাটাবেজ থেকে সব ডাটা নিয়ে আসবে
+                res.send(data);
+            } catch (error) {
+                console.error(error);
+                res.status(500).send({ error: "ডাটা আনার সমস্যা হয়েছে" });
+            }
+        });
+
+
+        ////
+
+        app.delete("/registrations/:id", async(req, res) => {
+            const id = req.params.id;
+            try {
+                const result = await joinedCampCollection.deleteOne({ _id: new ObjectId(id) });
+                if (result.deletedCount === 1) {
+                    res.status(200).send({ message: "Registration cancelled successfully" });
+                } else {
+                    res.status(404).send({ message: "Registration not found" });
+                }
+            } catch (error) {
+                console.error("Delete error:", error);
+                res.status(500).send({ message: "Server error" });
+            }
+        });
+
+
+
+        /* 
+                app.get('/registrations', (req, res) => {
+                    res.send([{
+                        _id: '1',
+                        participantName: 'Belal Khan',
+                        participantEmail: 'belal@example.com',
+                        age: 30,
+                        phone: '018XXXXXXXX',
+                        campName: 'Mobile Camp',
+                        location: 'Rangpur',
+                        doctor: 'IMBBS',
+                        fees: 100,
+                        paymentStatus: 'Paid',
+                        confirmationStatus: 'Confirmed'
+                    }]);
+                });
+         */
+        app.patch('/joine/payment/:id', async(req, res) => {
+            const id = req.params.id;
+            const { payment_status, transactionId } = req.body;
+
+            const result = await joinedCampCollection.updateOne({ _id: new ObjectId(id) }, {
+                $set: {
+                    payment_status,
+                    transactionId,
+                },
+            });
+
             res.send(result);
         });
- */
 
-        app.get('/joine/user', async(req, res) => {
-            const campId = req.query.campId;
-            console.log('Received campId query:', campId);
 
-            if (!campId) {
-                return res.status(400).send('Camp ID required');
-            }
+        /*  app.get('/joine/user', async(req, res) => {
+             const campId = req.query.campId;
+             console.log('Received campId query:', campId);
 
-            try {
-                const result = await joinedCampCollection.find({ campId }).toArray();
-                console.log(`Found ${result.length} participants for campId ${campId}`);
-                res.send(result);
-            } catch (error) {
-                console.error('Error fetching participants:', error);
-                res.status(500).send('Internal Server Error');
-            }
-        });
+             if (!campId) {
+                 return res.status(400).send('Camp ID required');
+             }
+
+             try {
+                 const result = await joinedCampCollection.find({ campId }).toArray();
+                 console.log(`Found ${result.length} participants for campId ${campId}`);
+                 res.send(result);
+             } catch (error) {
+                 console.error('Error fetching participants:', error);
+                 res.status(500).send('Internal Server Error');
+             }
+         }); */
 
 
 
         // Join camp (only participant)
 
-        app.get('/joine', verifyToken, async(req, res) => {
+        /*   app.get('/joine', verifyToken, async(req, res) => {
             try {
-                const email = req.query.email;
+                const email = req.query.campId;
 
                 if (!email) {
                     return res.status(400).send({ message: 'Email is required' });
@@ -349,7 +413,7 @@ async function run() {
                 res.status(500).send({ message: 'Server error' });
             }
         });
-
+ */
 
 
         /* 
@@ -627,27 +691,41 @@ async function run() {
             res.send(payments);
         });
 
-
-
-
         ////////////💞💞💞💞💞💞paymente api💞💞💞💞💞💞💞💞/////////////////////
 
 
 
         /////////  ////////////💞💞💞💞💞💞feadback💞💞💞💞💞💞💞💞/////////////////////
-        // ধরছি mongodb client already connected and `db` নামে db instance আছে
+
+        app.post("/feedbacks", async(req, res) => {
+            const {
+                campId,
+                campName,
+                participantEmail,
+                participantName,
+                participantImage,
+                rating,
+                comment,
+                date,
+            } = req.body;
+
+            const feedback = {
+                campId,
+                campName,
+                participantEmail,
+                participantName,
+                participantImage: participantImage || "", // ✅ এখানে default দিলে ভালো হয়
+                rating,
+                comment,
+                date,
+            };
+
+            const result = await feedbackCollection.insertOne(feedback);
+            res.send(result);
+        });
 
 
-
-        //  ফিডব্যাক POST রাউট (Feedback Save করার জন্য)
-
-
-        //  Organizer এর জন্য GET রাউট: campId অনুযায়ী feedback fetch করা
-
-        // পূর্বের মতো verifyToken থাকবে, কিন্তু role চেক করা হবে না
-        // backend এ একটা নতুন রুট যোগ করো (development/test এর জন্য)
-
-        /*   app.get('/feedbacks', async(req, res) => {
+        app.get('/feedbacks', async(req, res) => {
             try {
                 const feedbacks = await feedbackCollection.find({}).toArray();
                 res.send(feedbacks);
@@ -655,112 +733,8 @@ async function run() {
                 res.status(500).send({ message: 'Failed to fetch feedbacks' });
             }
         });
- */
-        /* 
-                app.post('/feedbacks', verifyToken, async(req, res) => {
-                    try {
-                        const { campId, campName, participantEmail, participantName, rating, comment, date } = req.body;
-
-                        if (!campId || !campName || !participantEmail || !participantName || !rating || !comment) {
-                            return res.status(400).send({ message: 'Missing required fields' });
-                        }
-
-                        if (participantEmail !== req.decoded.email) {
-                            return res.status(403).send({ message: 'Unauthorized: Email mismatch' });
-                        }
-
-                        // Check if feedback already exists from this user for this camp
-                        const existingFeedback = await feedbackCollection.findOne({ campId, participantEmail });
-                        if (existingFeedback) {
-                            return res.status(409).send({ message: 'You have already submitted feedback for this camp.' });
-                        }
-
-                        const feedback = {
-                            campId,
-                            campName,
-                            participantEmail,
-                            participantName,
-                            rating: Number(rating),
-                            comment,
-                            date: new Date(date),
-                            createdAt: new Date()
-                        };
-
-                        const result = await feedbackCollection.insertOne(feedback);
-                        res.status(201).send({ message: 'Feedback saved successfully', insertedId: result.insertedId });
-
-                    } catch (error) {
-                        console.error('Error saving feedback:', error);
-                        res.status(500).send({ message: 'Failed to save feedback' });
-                    }
-                });
-         */
-
-        // ফিডব্যাক সাবমিট (POST) রাউট
-        app.post('/feedbacks', verifyToken, async(req, res) => {
-            try {
-                const { campId, campName, participantEmail, participantName, rating, comment, date } = req.body;
-
-                // প্রয়োজনীয় ফিল্ড গুলো চেক
-                if (!campId || !campName || !participantEmail || !participantName || !rating || !comment) {
-                    return res.status(400).send({ message: 'Missing required fields' });
-                }
-
-                // সিকিউরিটি: participantEmail মিলছে কি token থেকে আসা ইমেইলের সাথে
-                if (participantEmail !== req.decoded.email) {
-                    return res.status(403).send({ message: 'Unauthorized: Email mismatch' });
-                }
-
-                // চেক করো আগেই feedback দেয়া আছে কি না
-                const existingFeedback = await feedbackCollection.findOne({ campId, participantEmail });
-                if (existingFeedback) {
-                    return res.status(400).send({ message: 'Feedback already submitted for this camp' });
-                }
-
-                // ফিডব্যাক ইনসার্ট
-                const feedback = {
-                    campId,
-                    campName,
-                    participantEmail,
-                    participantName,
-                    rating: Number(rating),
-                    comment,
-                    date: new Date(date),
-                    createdAt: new Date(),
-                };
-
-                const result = await feedbackCollection.insertOne(feedback);
-
-                return res.status(201).send({ message: 'Feedback saved successfully', insertedId: result.insertedId });
-            } catch (error) {
-                console.error('Error saving feedback:', error);
-                return res.status(500).send({ message: 'Failed to save feedback' });
-            }
-        });
-
-        // ফিডব্যাক গুলো ফেচ করার রাউট (GET)
-        app.get('/feedbacks', async(req, res) => {
-            try {
-                const { campId } = req.query;
-                const filter = campId ? { campId } : {};
-
-                const feedbacks = await feedbackCollection.find(filter).toArray();
-                return res.send(feedbacks);
-            } catch (error) {
-                console.error('Failed to fetch feedbacks:', error);
-                return res.status(500).send({ message: 'Failed to fetch feedbacks' });
-            }
-        });
-
 
         /////////  ////////////💞💞💞💞💞💞feadback💞💞💞💞💞💞💞💞/////////////////////
-
-        ////countDown api
-
-
-
-
-
 
         // Server root
         app.get('/', (req, res) => {
