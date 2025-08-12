@@ -1,5 +1,5 @@
 require('dotenv').config();
-const stripe = require('stripe')(process.env.PAYMENT_KEY);
+const stripe = require('stripe')(process.env.PAYMENT_KEY); //ata payment key
 const admin = require("firebase-admin");
 const express = require('express');
 const cors = require('cors');
@@ -18,7 +18,7 @@ app.use(express.json());
 
 
 
-const serviceAccount = require("./firebase-admin-key.json");
+const serviceAccount = require("./firebase-admin-key.json"); //ata privet key
 
 admin.initializeApp({
     credential: admin.credential.cert(serviceAccount),
@@ -50,7 +50,7 @@ async function run() {
 
         ///////////////
         //custom middlewars token
-        const verifyToken = async(req, res, next) => {
+        const verifyToken = async (req, res, next) => {
             const authHeader = req.headers.authorization;
             if (!authHeader) {
                 return res.status(401).send({ message: 'Unauthorized access: no authorization header' });
@@ -72,14 +72,7 @@ async function run() {
 
 
 
-
-
-
-
-
-
-
-        const verifyRole = (roles) => async(req, res, next) => {
+        const verifyRole = (roles) => async (req, res, next) => {
             try {
                 const email = req.decoded.email;
                 const user = await usercollection.findOne({ email });
@@ -95,17 +88,10 @@ async function run() {
             }
         };
 
-        // ---------------------------
-        // USERS ROUTES
-
-
-
-        // ---------------------------
-
         // Register User (default role = participant)
         // Register User with role assignment
         // Register User (default role participant)
-        app.post('/users', async(req, res) => {
+        app.post('/users', async (req, res) => {
             const email = req.body.email;
             try {
                 const existingUser = await usercollection.findOne({ email });
@@ -127,7 +113,7 @@ async function run() {
         });
 
         // GET user by email
-        app.get('/users', async(req, res) => {
+        app.get('/users', async (req, res) => {
             try {
                 const email = req.query.email;
                 if (!email) return res.status(400).send({ message: 'Email query is required' });
@@ -140,7 +126,7 @@ async function run() {
         });
 
         //  UPDATED PUT user profile by id with verifyToken and ownership check
-        app.put('/users/:id', verifyToken, async(req, res) => {
+        app.put('/users/:id', verifyToken, async (req, res) => {
             try {
                 const id = req.params.id;
 
@@ -160,7 +146,7 @@ async function run() {
                 }
 
                 // prepare update object
-                const updateData = {...req.body };
+                const updateData = { ...req.body };
                 delete updateData._id;
 
                 const result = await usercollection.updateOne({ _id: new ObjectId(id) }, { $set: updateData });
@@ -177,7 +163,7 @@ async function run() {
 
 
         //  Add new camp
-        app.post('/camps', verifyToken, verifyRole(['organizer']), async(req, res) => {
+        app.post('/camps', verifyToken, verifyRole(['organizer']), async (req, res) => {
             try {
                 const campData = req.body;
                 campData.organizerEmail = req.decoded.email; // এই লাইনটা নিশ্চিত রাখো
@@ -193,23 +179,23 @@ async function run() {
 
         //////////////////////////////
 
-        app.get('/camps', async(req, res) => {
-                try {
-                    const userEmail = req.query.email;
+        app.get('/camps', async (req, res) => {
+            try {
+                const userEmail = req.query.email;
 
-                    const query = userEmail ? { created_user: userEmail } : {};
-                    const option = {
-                        sort: { createdAt: -1 }
-                    };
-                    const camps = await campCollection.find(query, option).toArray();
-                    res.send(camps)
-                } catch (error) {
-                    console.log('error fetching camps', error)
-                }
+                const query = userEmail ? { created_user: userEmail } : {};
+                const option = {
+                    sort: { createdAt: -1 }
+                };
+                const camps = await campCollection.find(query, option).toArray();
+                res.send(camps)
+            } catch (error) {
+                console.log('error fetching camps', error)
+            }
 
-            })
-            //  Top 6 popular camps (Home page)
-        app.get('/popular-camps', async(req, res) => {
+        })
+        //  Top 6 popular camps (Home page)
+        app.get('/popular-camps', async (req, res) => {
             try {
                 const popularCamps = await campCollection
                     .find()
@@ -225,7 +211,7 @@ async function run() {
         // ℹGet camp details by ID (Details page)
 
 
-        app.get('/camps/:id', async(req, res) => {
+        app.get('/camps/:id', async (req, res) => {
             try {
                 const id = req.params.id;
                 const camp = await campCollection.findOne({ _id: new ObjectId(id) })
@@ -240,7 +226,7 @@ async function run() {
 
 
         ////
-        app.get('/users', verifyToken, async(req, res) => {
+        app.get('/users', verifyToken, async (req, res) => {
             const email = req.query.email;
             if (!email) {
                 return res.status(400).send({ message: 'Email query parameter is required' });
@@ -261,7 +247,7 @@ async function run() {
 
 
         // Join camp: insert join data and increment participantCount
-        app.post('/join-camp', async(req, res) => {
+        app.post('/join-camp', async (req, res) => {
             try {
                 const joinData = req.body;
 
@@ -286,7 +272,7 @@ async function run() {
 
 
         // Get registered camps of one participant
-        app.get('/joine/:email', async(req, res) => {
+        app.get('/joine/:email', async (req, res) => {
             try {
                 const email = req.params.email;
                 console.log('Fetching joined camps for participantEmail:', email);
@@ -299,18 +285,9 @@ async function run() {
 
         ////////////////////////////////////
 
-
-        // Get participants by campId
-        /*   app.get('/joine/user', async(req, res) => {
-              const campId = req.query.campId;
-              const participants = await joinedCampCollection.find({ campId }).toArray();
-              res.send(participants);
-          }); */
-
-
         ///////
 
-        app.get("/registrations", async(req, res) => {
+        app.get("/registrations", async (req, res) => {
             try {
                 const data = await joinedCampCollection.find().toArray(); // ডাটাবেজ থেকে সব ডাটা নিয়ে আসবে
                 res.send(data);
@@ -323,7 +300,7 @@ async function run() {
 
         ////
 
-        app.delete("/registrations/:id", async(req, res) => {
+        app.delete("/registrations/:id", async (req, res) => {
             const id = req.params.id;
             try {
                 const result = await joinedCampCollection.deleteOne({ _id: new ObjectId(id) });
@@ -340,24 +317,8 @@ async function run() {
 
 
 
-        /* 
-                app.get('/registrations', (req, res) => {
-                    res.send([{
-                        _id: '1',
-                        participantName: 'Belal Khan',
-                        participantEmail: 'belal@example.com',
-                        age: 30,
-                        phone: '018XXXXXXXX',
-                        campName: 'Mobile Camp',
-                        location: 'Rangpur',
-                        doctor: 'IMBBS',
-                        fees: 100,
-                        paymentStatus: 'Paid',
-                        confirmationStatus: 'Confirmed'
-                    }]);
-                });
-         */
-        app.patch('/joine/payment/:id', async(req, res) => {
+
+        app.patch('/joine/payment/:id', async (req, res) => {
             const id = req.params.id;
             const { payment_status, transactionId } = req.body;
 
@@ -372,110 +333,14 @@ async function run() {
         });
 
 
-        /*  app.get('/joine/user', async(req, res) => {
-             const campId = req.query.campId;
-             console.log('Received campId query:', campId);
-
-             if (!campId) {
-                 return res.status(400).send('Camp ID required');
-             }
-
-             try {
-                 const result = await joinedCampCollection.find({ campId }).toArray();
-                 console.log(`Found ${result.length} participants for campId ${campId}`);
-                 res.send(result);
-             } catch (error) {
-                 console.error('Error fetching participants:', error);
-                 res.status(500).send('Internal Server Error');
-             }
-         }); */
 
 
-
-        // Join camp (only participant)
-
-        /*   app.get('/joine', verifyToken, async(req, res) => {
-            try {
-                const email = req.query.campId;
-
-                if (!email) {
-                    return res.status(400).send({ message: 'Email is required' });
-                }
-
-                if (req.decoded.email !== email) {
-                    return res.status(403).send({ message: 'Unauthorized access' });
-                }
-
-                const result = await joinedCampCollection.find({ participantEmail: email }).toArray();
-                res.send(result);
-            } catch (error) {
-                console.error('Error fetching joined camps:', error);
-                res.status(500).send({ message: 'Server error' });
-            }
-        });
- */
-
-
-        /* 
-                app.post('/joine', verifyToken, async(req, res) => {
-                    try {
-                        const joinData = req.body;
-                        // Validate required fields
-                        if (!joinData.campId || !joinData.participantName || !joinData.participantEmail) {
-                            return res.status(400).send({ message: "Missing required fields" });
-                        }
-                        // Validate ObjectId format
-                        if (!ObjectId.isValid(joinData.campId)) {
-                            return res.status(400).send({ message: "Invalid campId" });
-                        }
-                        // Verify email matches token email
-                        if (joinData.participantEmail !== req.decoded.email) {
-                            return res.status(403).send({ message: "Email mismatch" });
-                        }
-                        // Insert join data
-                        const insertResult = await joinedCampCollection.insertOne(joinData);
-                        if (insertResult.insertedId) {
-                            // Increment participant count in camp
-                            await campCollection.updateOne({ _id: new ObjectId(joinData.campId) }, { $inc: { participantCount: 1 } });
-                            res.send({ insertedId: insertResult.insertedId });
-                        } else {
-                            res.status(500).send({ message: "Failed to join camp" });
-                        }
-                    } catch (error) {
-                        console.error("Join camp error:", error.stack || error);
-                        res.status(500).send({ message: "Server error on joining camp" });
-                    }
-                }); */
-
-        /*    app.get("/joine", verifyToken, async(req, res) => {
-               const { email, role } = req.query;
-
-               if (!email || !role) {
-                   return res.status(400).send({ message: "Missing email or role" });
-               }
-
-               if (req.decoded.email !== email) {
-                   return res.status(403).send({ message: "Unauthorized access" });
-               }
-
-               if (role === "organizer") {
-                   const organizerCamps = await campCollection.find({ organizerEmail: email }).toArray();
-                   const campIds = organizerCamps.map(camp => camp._id.toString());
-                   const joinedParticipants = await joinedCampCollection.find({ campId: { $in: campIds } }).toArray();
-                   return res.send(joinedParticipants);
-               } else if (role === "participant") {
-                   const joinedParticipants = await joinedCampCollection.find({ participantEmail: email }).toArray();
-                   return res.send(joinedParticipants);
-               } else {
-                   return res.status(400).send({ message: "Invalid role" });
-               }
-           }); */
 
 
 
         /////////////////
 
-        app.delete('/joine/cancel/:id', verifyToken, async(req, res) => {
+        app.delete('/joine/cancel/:id', verifyToken, async (req, res) => {
             const id = req.params.id;
 
             try {
@@ -494,7 +359,7 @@ async function run() {
 
 
         //////////////////💞💞💞💞💞💞💞💞💞💞/////////////////////////////////
-        app.post('/organizers', async(req, res) => {
+        app.post('/organizers', async (req, res) => {
             try {
                 const data = req.body;
                 const result = await organizerCollection.insertOne(data);
@@ -505,7 +370,7 @@ async function run() {
         });
 
         ////organizer setup
-        app.get('/organizer-profile', async(req, res) => {
+        app.get('/organizer-profile', async (req, res) => {
             try {
                 const email = req.query.email;
                 if (!email) return res.status(400).send({ message: "Email is required" });
@@ -521,10 +386,10 @@ async function run() {
         });
 
         ////organizer id
-        app.put('/organizer-profile/:id', async(req, res) => {
+        app.put('/organizer-profile/:id', async (req, res) => {
             try {
                 const id = req.params.id;
-                const updateData = {...req.body };
+                const updateData = { ...req.body };
 
                 delete updateData._id; //  _id মুছে ফেলো update object থেকে
 
@@ -547,8 +412,7 @@ async function run() {
 
         ///////////////////////
         // DELETE camp
-        // DELETE camp
-        app.delete('/delete-camp/:id', verifyToken, verifyRole(['organizer']), async(req, res) => {
+        app.delete('/delete-camp/:id', verifyToken, verifyRole(['organizer']), async (req, res) => {
             try {
                 const id = req.params.id;
                 const result = await campCollection.deleteOne({ _id: new ObjectId(id) });
@@ -563,7 +427,7 @@ async function run() {
         });
 
         // PUT update camp
-        app.put('/update-camp/:id', verifyToken, verifyRole(['organizer']), async(req, res) => {
+        app.put('/update-camp/:id', verifyToken, verifyRole(['organizer']), async (req, res) => {
             try {
                 const id = req.params.id;
                 const updateData = req.body;
@@ -585,7 +449,7 @@ async function run() {
 
 
         // Middleware - verifyToken দরকার যাদের payment তথ্য দেখাবে
-        app.get('/payments', verifyToken, async(req, res) => {
+        app.get('/payments', verifyToken, async (req, res) => {
             try {
                 const userEmail = req.query.email;
                 if (!userEmail) return res.status(400).send({ message: 'Email query parameter is required' });
@@ -607,7 +471,7 @@ async function run() {
         });
 
 
-        app.post('/payments', async(req, res) => {
+        app.post('/payments', async (req, res) => {
             try {
                 const { campId, email, amount, paymentMethod, transactionId } = req.body;
 
@@ -656,7 +520,7 @@ async function run() {
 
 
         // Stripe payment intent create route (BDT থেকে USD cents এ কনভার্ট সহ)
-        app.post('/create-payment-intent', async(req, res) => {
+        app.post('/create-payment-intent', async (req, res) => {
             try {
                 const { amount } = req.body;
 
@@ -684,8 +548,29 @@ async function run() {
             }
         });
 
+        /* app.post('/create-payment-intent', async (req, res) => {
+          try {
+            const { amount } = req.body;
+        
+            if (!amount || isNaN(amount)) {
+              return res.status(400).send({ message: 'Invalid amount' });
+            }
+        
+            const paymentIntent = await stripe.paymentIntents.create({
+              amount: Number(amount), // যেহেতু amount frontend থেকে cents এ আসছে
+              currency: 'usd',
+              payment_method_types: ['card'],
+            });
+        
+            res.json({ clientSecret: paymentIntent.client_secret });
+          } catch (error) {
+            console.error('Error creating payment intent:', error);
+            res.status(500).send({ message: 'Failed to create payment intent' });
+          }
+        }); */
 
-        app.get('/payments/:email', async(req, res) => {
+
+        app.get('/payments/:email', async (req, res) => {
             const email = req.params.email;
             const payments = await paymentCollection.find({ email }).toArray();
             res.send(payments);
@@ -697,7 +582,7 @@ async function run() {
 
         /////////  ////////////💞💞💞💞💞💞feadback💞💞💞💞💞💞💞💞/////////////////////
 
-        app.post("/feedbacks", async(req, res) => {
+        app.post("/feedbacks", async (req, res) => {
             const {
                 campId,
                 campName,
@@ -714,7 +599,7 @@ async function run() {
                 campName,
                 participantEmail,
                 participantName,
-                participantImage: participantImage || "", // ✅ এখানে default দিলে ভালো হয়
+                participantImage: participantImage || "", //  এখানে default দিলে ভালো হয়
                 rating,
                 comment,
                 date,
@@ -725,7 +610,7 @@ async function run() {
         });
 
 
-        app.get('/feedbacks', async(req, res) => {
+        app.get('/feedbacks', async (req, res) => {
             try {
                 const feedbacks = await feedbackCollection.find({}).toArray();
                 res.send(feedbacks);
@@ -743,7 +628,7 @@ async function run() {
 
         // Server listen
         app.listen(port, () => {
-            console.log(`Server running on port ${port }`);
+            console.log(`Server running on port ${port}`);
         });
 
     } catch (error) {
